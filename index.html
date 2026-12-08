@@ -1,0 +1,82 @@
+const INDEX_SHEET_NAME = 'Index';
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Pet Formulary Lookup')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/**
+ * Search the Index sheet by Pet ID or Pet Name.
+ * Returns an array of {petId, petName, sheetId}.
+ */
+function findPet(query) {
+  if (!query) return [];
+  const q = query.toString().trim().toLowerCase();
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(INDEX_SHEET_NAME);
+  if (!sheet) throw new Error('No sheet named "Index" found.');
+
+  const data = sheet.getDataRange().getValues();
+  const results = [];
+
+  for (let i = 1; i < data.length; i++) {
+    const [petId, petName, sheetUrl] = data[i];
+    if (!petId && !petName) continue;
+
+    const idMatch = String(petId).toLowerCase().includes(q);
+    const nameMatch = String(petName).toLowerCase().includes(q);
+
+    if (idMatch || nameMatch) {
+      results.push({
+        petId: String(petId),
+        petName: String(petName),
+        sheetId: extractSheetId(sheetUrl)
+      });
+    }
+  }
+  return results;
+}
+
+/**
+ * Search a specific pet's formulary Sheet for a medication name,
+ * matching against ANY Generic or Equivalent column.
+ * Returns an array of row objects keyed by header name.
+ */
+function searchMedication(sheetId, query) {
+  if (!sheetId || !query) return [];
+  const q = query.toString().trim().toLowerCase();
+
+  const petSs = SpreadsheetApp.openById(sheetId);
+  const petSheet = petSs.getSheets()[0];
+  const data = petSheet.getDataRange().getValues();
+  if (data.length < 2) return [];
+
+  const header = data[0];
+  const matches = [];
+
+  for (let i = 1; i < data.length; i++) {
+    const row = data[i];
+    const rowMatches = row.some(cell => String(cell).toLowerCase().includes(q));
+    if (!rowMatches) continue;
+
+    const obj = {};
+    for (let c = 0; c < header.length; c++) {
+      const value = row[c];
+      if (value !== '' && value !== null) obj[header[c]] = value;
+    }
+    matches.push(obj);
+  }
+  return matches;
+}
+
+/**
+ * Accepts either a raw Sheet ID or a full Sheet URL and returns the ID.
+ */
+function extractSheetId(urlOrId) {
+  if (!urlOrId) return '';
+  const str = String(urlOrId);
+  const match = str.match(/[-\w]{25,}/);
+  return match ? match[0] : str;
+}
